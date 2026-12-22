@@ -25,17 +25,19 @@ string ZSign::_DER(const jvalue& data)
 	if (data.is_bool()) {
 		strOutput.append(1, 0x01);
 		strOutput.append(1, 1);
-		strOutput.append(1, data.as_bool() ? 1 : 0);
+		strOutput.append(1, data.as_bool() ? (char)0xff : 0);
 	} else if (data.is_int()) {
-		uint64_t uVal = data.as_int64();
-		strOutput.append(1, 0x02);
-		_DERLength(strOutput, uVal);
+		int64_t nVal = data.as_int64();
+		uint32_t uSize = 8;
+		while (uSize > 1 && (nVal >> (uSize * 8 - 9)) == (nVal >> 63)) {
+			uSize--;
+		}
 
-		uint32_t sLength = (64 - ZUtil::builtin_clzll(uVal) + 7) / 8;
-		sLength *= 8;
-		do {
-			strOutput.append(1, (char)(uVal >> (sLength -= 8)));
-		} while (sLength != 0);
+		strOutput.append(1, 0x02);
+		_DERLength(strOutput, uSize);
+		while (uSize-- > 0) {
+			strOutput.append(1, (char)(nVal >> (uSize * 8)));
+		}
 	} else if (data.is_string()) {
 		string strVal = data.as_cstr();
 		strOutput.append(1, 0x0c);
@@ -54,21 +56,21 @@ string ZSign::_DER(const jvalue& data)
 		string strDict;
 		vector<string> arrKeys;
 		data.get_keys(arrKeys);
+		sort(arrKeys.begin(), arrKeys.end());
 		for (size_t i = 0; i < arrKeys.size(); i++) {
 			string& strKey = arrKeys[i];
-			string strVal = _DER(data[strKey]);
+			string strEntry;
+			strEntry.append(1, 0x0c);
+			_DERLength(strEntry, strKey.size());
+			strEntry += strKey;
+			strEntry += _DER(data[strKey]);
 
 			strDict.append(1, 0x30);
-			_DERLength(strDict, (2 + strKey.size() + strVal.size()));
-
-			strDict.append(1, 0x0c);
-			_DERLength(strDict, strKey.size());
-			strDict += strKey;
-
-			strDict += strVal;
+			_DERLength(strDict, strEntry.size());
+			strDict += strEntry;
 		}
 
-		strOutput.append(1, 0x31);
+		strOutput.append(1, (char)0xb0);
 		_DERLength(strOutput, strDict.size());
 		strOutput += strDict;
 	} else if (data.is_double()) {
@@ -317,7 +319,13 @@ bool ZSign::SlotBuildDerEntitlements(const string& strEntitlements, string& strO
 	jvalue jvInfo;
 	jvInfo.read_plist(strEntitlements);
 
-	string strRawEntitlementsData = _DER(jvInfo);
+	string strVersioned("\x02\x01\x01", 3);
+	strVersioned += _DER(jvInfo);
+
+	string strRawEntitlementsData(1, 0x70);
+	_DERLength(strRawEntitlementsData, strVersioned.size());
+	strRawEntitlementsData += strVersioned;
+
 	uint32_t uMagic = BE((uint32_t)CSMAGIC_EMBEDDED_DER_ENTITLEMENTS);
 	uint32_t uLength = BE((uint32_t)strRawEntitlementsData.size() + 8);
 
