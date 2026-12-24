@@ -566,6 +566,32 @@ ZSignAsset::ZSignAsset()
 	m_bSHA256Only = false;
 }
 
+void ZSignAsset::ChangeBundleId(const string& strOldBundleId, const string& strNewBundleId)
+{
+	// only a wildcard profile covers another bundle id
+	if (m_strApplicationId.empty() || '*' != m_strApplicationId.back()) {
+		return;
+	}
+
+	jvalue jvEntitlements;
+	jvEntitlements.read_plist(m_strEntitleData);
+	string strApplicationId = jvEntitlements["application-identifier"];
+	size_t uDot = strApplicationId.find('.');
+	if (string::npos == uDot || strOldBundleId != strApplicationId.substr(uDot + 1)) {
+		return;
+	}
+
+	strApplicationId.replace(uDot + 1, string::npos, strNewBundleId);
+	size_t uCovered = m_strApplicationId.size() - 1;
+	if (0 != strApplicationId.compare(0, uCovered, m_strApplicationId, 0, uCovered)) {
+		return;
+	}
+
+	jvEntitlements["application-identifier"] = strApplicationId;
+	m_strEntitleData.clear();
+	jvEntitlements.style_write_plist(m_strEntitleData);
+}
+
 bool ZSignAsset::Init(
 	const string& strCertFile,
 	const string& strPKeyFile, 

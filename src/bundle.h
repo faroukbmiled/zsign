@@ -59,6 +59,7 @@ private:
 	list<ZSignAsset>*	m_pSignAssets;
 	vector<string>	m_arrInjectDylibs;
 	set<string>		m_setRemoveDylibs;
+	string			m_strAppBundleId;
 
 private:
 	void ApplyAppModifications();

@@ -22,6 +22,8 @@ public:
 						const string& strAltnateCodeDirectorySlot256, 
 						string& strCMSOutput);
 
+	void ChangeBundleId(const string& strOldBundleId, const string& strNewBundleId);
+
 private:
 	bool GenerateCMS(void* pscert, 
 						void* pspkey, 

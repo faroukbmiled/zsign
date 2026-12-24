@@ -454,7 +454,12 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		}
 	}
 
-	if (!macho.Sign(m_pSignAsset, bForceSign, strBundleId, strInfoSHA1, strInfoSHA256, strCodeResData)) {
+	ZSignAsset signAsset = *m_pSignAsset;
+	if ("/" != strFolder) {
+		signAsset.ChangeBundleId(m_strAppBundleId, strBundleId);
+	}
+
+	if (!macho.Sign(&signAsset, bForceSign, strBundleId, strInfoSHA1, strInfoSHA256, strCodeResData)) {
 		return false;
 	}
 
@@ -721,6 +726,7 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 	}
 
 	string strAppName = jvRoot["name"];
+	m_strAppBundleId = jvRoot["bundle_id"].as_cstr();
 
 #ifdef _WIN32
 	iconv ic;
