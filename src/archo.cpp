@@ -43,6 +43,13 @@ bool ZArchO::Init(uint8_t* pBase, uint32_t uLength)
 	m_bBigEndian = (MH_CIGAM == m_pHeader->magic || MH_CIGAM_64 == m_pHeader->magic) ? true : false;
 	m_uHeaderSize = m_b64Bit ? sizeof(mach_header_64) : sizeof(mach_header);
 
+	uint32_t uFirstContent = m_uLength;
+	auto trackContent = [&uFirstContent](uint32_t uOffset) {
+		if (uOffset > 0 && uOffset < uFirstContent) {
+			uFirstContent = uOffset;
+		}
+	};
+
 	uint8_t* pLoadCommand = m_pBase + m_uHeaderSize;
 	for (uint32_t i = 0; i < BO(m_pHeader->ncmds); i++) {
 		load_command* plc = (load_command*)pLoadCommand;
@@ -50,15 +57,13 @@ bool ZArchO::Init(uint8_t* pBase, uint32_t uLength)
 		case LC_SEGMENT:
 		{
 			segment_command* seglc = (segment_command*)pLoadCommand;
+			trackContent(BO(seglc->fileoff));
 			if (0 == strcmp("__TEXT", seglc->segname)) {
 				s_uExecSegLimit = seglc->vmsize;
 				for (uint32_t j = 0; j < BO(seglc->nsects); j++) {
 					section* sect = (section*)((pLoadCommand + sizeof(segment_command)) + sizeof(section) * j);
-					if (0 == strcmp("__text", sect->sectname)) {
-						if (BO(sect->offset) > (BO(m_pHeader->sizeofcmds) + m_uHeaderSize)) {
-							m_uLoadCommandsFreeSpace = BO(sect->offset) - BO(m_pHeader->sizeofcmds) - m_uHeaderSize;
-						}
-					} else if (0 == strcmp("__info_plist", sect->sectname)) {
+					trackContent(BO(sect->offset));
+					if (0 == strcmp("__info_plist", sect->sectname)) {
 						m_strInfoPlist.append((const char*)m_pBase + BO(sect->offset), BO(sect->size));
 					}
 				}
@@ -70,15 +75,13 @@ bool ZArchO::Init(uint8_t* pBase, uint32_t uLength)
 		case LC_SEGMENT_64:
 		{
 			segment_command_64* seglc = (segment_command_64*)pLoadCommand;
+			trackContent(BO((uint32_t)seglc->fileoff));
 			if (0 == strcmp("__TEXT", seglc->segname)) {
 				s_uExecSegLimit = seglc->vmsize;
 				for (uint32_t j = 0; j < BO(seglc->nsects); j++) {
 					section_64* sect = (section_64*)((pLoadCommand + sizeof(segment_command_64)) + sizeof(section_64) * j);
-					if (0 == strcmp("__text", sect->sectname)) {
-						if (BO(sect->offset) > (BO(m_pHeader->sizeofcmds) + m_uHeaderSize)) {
-							m_uLoadCommandsFreeSpace = BO(sect->offset) - BO(m_pHeader->sizeofcmds) - m_uHeaderSize;
-						}
-					} else if (0 == strcmp("__info_plist", sect->sectname)) {
+					trackContent(BO(sect->offset));
+					if (0 == strcmp("__info_plist", sect->sectname)) {
 						m_strInfoPlist.append((const char*)m_pBase + BO(sect->offset), BO((uint32_t)sect->size));
 					}
 				}
@@ -110,6 +113,8 @@ bool ZArchO::Init(uint8_t* pBase, uint32_t uLength)
 		pLoadCommand += BO(plc->cmdsize);
 	}
 
+	uint32_t uCommandsEnd = m_uHeaderSize + BO(m_pHeader->sizeofcmds);
+	m_uLoadCommandsFreeSpace = uFirstContent > uCommandsEnd ? uFirstContent - uCommandsEnd : 0;
 	return true;
 }
 
@@ -614,7 +619,7 @@ uint32_t ZArchO::ReallocCodeSignSpace(const string& strNewFile)
 
 	codesignature_command* pcslc = (codesignature_command*)m_pCodeSignSegment;
 	if (NULL == pcslc) {
-		if (m_uLoadCommandsFreeSpace < 4) {
+		if (m_uLoadCommandsFreeSpace < sizeof(codesignature_command)) {
 			ZLog::Error(">>> Can't find free space of LoadCommands for CodeSignature!\n");
 			return 0;
 		}
@@ -671,7 +676,7 @@ bool ZArchO::InjectDylib(bool bWeakInject, const char* szDylibFile)
 	uint32_t uDylibFileLength = (uint32_t)strlen(szDylibFile);
 	uint32_t uDylibFilePadding = (8 - uDylibFileLength % 8);
 	uint32_t uDylibCommandSize = sizeof(dylib_command) + uDylibFileLength + uDylibFilePadding;
-	if (m_uLoadCommandsFreeSpace > 0 && m_uLoadCommandsFreeSpace < uDylibCommandSize) { // some bin doesn't have '__text'
+	if (m_uLoadCommandsFreeSpace < uDylibCommandSize) {
 		ZLog::Error(">>> Can't find free space of LoadCommands for LC_LOAD_DYLIB or LC_LOAD_WEAK_DYLIB!\n");
 		return false;
 	}
@@ -693,6 +698,7 @@ bool ZArchO::InjectDylib(bool bWeakInject, const char* szDylibFile)
 
 	m_pHeader->ncmds = BO(BO(m_pHeader->ncmds) + 1);
 	m_pHeader->sizeofcmds = BO(BO(m_pHeader->sizeofcmds) + uDylibCommandSize);
+	m_uLoadCommandsFreeSpace -= uDylibCommandSize;
 
 	return true;
 }
