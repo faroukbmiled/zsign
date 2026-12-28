@@ -152,7 +152,7 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 	return true;
 }
 
-bool ZBundle::GenerateCodeResources(const string& strFolder, jvalue& jvCodeRes)
+bool ZBundle::GenerateCodeResources(const string& strFolder, jvalue& jvCodeRes, bool bRemoveProvision)
 {
 	set<string> setFiles;
 	ZFile::EnumFolder(strFolder.c_str(), true, NULL, [&](bool bFolder, const string& strPath) {
@@ -181,7 +181,7 @@ bool ZBundle::GenerateCodeResources(const string& strFolder, jvalue& jvCodeRes)
 	jvCodeRes["files2"] = jvalue(jvalue::E_OBJECT);
 
 	for (string strKey : setFiles) {
-		if (m_bRemoveProvision && strKey == "embedded.mobileprovision") {
+		if (bRemoveProvision && strKey == "embedded.mobileprovision") {
 			string strProvFile = strFolder + "/embedded.mobileprovision";
 			remove(strProvFile.c_str());
 			ZLog::Print(">>> Removed embedded.mobileprovision\n");
@@ -375,6 +375,13 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		}
 	}
 
+	auto itAsset = m_mapFolderAssets.find(strFolder);
+	bool bOwnAsset = itAsset != m_mapFolderAssets.end();
+	if (bOwnAsset && !ZFile::WriteFileV(itAsset->second.m_strProvData, "%s/embedded.mobileprovision", strBaseFolder.c_str())) {
+		ZLog::ErrorV(">>> Can't write embedded.mobileprovision! %s\n", strFolder.c_str());
+		return false;
+	}
+
 	ZFile::CreateFolderV("%s/_CodeSignature", strBaseFolder.c_str());
 	string strCodeResFile = strBaseFolder + "/_CodeSignature/CodeResources";
 
@@ -384,7 +391,7 @@ bool ZBundle::SignNode(jvalue& jvNode)
 	}
 
 	if (bForceSign || jvCodeRes.is_null()) { // create
-		if (!GenerateCodeResources(strBaseFolder, jvCodeRes)) {
+		if (!GenerateCodeResources(strBaseFolder, jvCodeRes, m_bRemoveProvision && !bOwnAsset)) {
 			ZLog::ErrorV(">>> Create CodeResources failed! %s\n", strBaseFolder.c_str());
 			return false;
 		}
@@ -454,8 +461,8 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		}
 	}
 
-	ZSignAsset signAsset = *m_pSignAsset;
-	if ("/" != strFolder) {
+	ZSignAsset signAsset = bOwnAsset ? itAsset->second : *m_pSignAsset;
+	if (!bOwnAsset && "/" != strFolder) {
 		signAsset.ChangeBundleId(m_strAppBundleId, strBundleId);
 	}
 

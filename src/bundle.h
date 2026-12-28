@@ -2,6 +2,7 @@
 #include "common.h"
 #include "json.h"
 #include "openssl.h"
+#include <map>
 #include <vector>
 #include <list>
 #include <set>
@@ -49,7 +50,7 @@ private:
 	bool GetSignFolderInfo(const string& strFolder, jvalue& jvNode, bool bGetName = false);
 
 private:
-	bool GenerateCodeResources(const string& strFolder, jvalue& jvCodeRes);
+	bool GenerateCodeResources(const string& strFolder, jvalue& jvCodeRes, bool bRemoveProvision);
 
 private:
 	bool			m_bForceSign;
@@ -65,6 +66,7 @@ private:
 	void ApplyAppModifications();
 
 public:
+	map<string, ZSignAsset>	m_mapFolderAssets; // own profile and entitlements, by path inside the app
 	bool		m_bEnableDocuments;
 	string		m_strMinVersion;
 	bool		m_bRemoveExtensions;

@@ -53,6 +53,7 @@ public enum Zsign {
 	///   - p12Path: Relative path to a key file (i.e. `samara.p12`)
 	///   - p12Password: Password to the key file
 	///   - entitlementsPath: Relative path to an entitlements file
+	///   - profiles: Provisioning and entitlements files for bundles inside the app, by their path in it (i.e. `PlugIns/Share.appex`)
 	///   - customIdentifier: Custom indentifier for the app bundle
 	///   - customName: Custom display name for the app bundle
 	///   - customVersion: Custom version for the app bundle
@@ -65,6 +66,7 @@ public enum Zsign {
 		p12Path: String = "",
 		p12Password: String = "",
 		entitlementsPath: String = "",
+		profiles: [String: (provision: String, entitlements: String)] = [:],
 		customIdentifier: String = "",
 		customName: String = "",
 		customVersion: String = "",
@@ -78,6 +80,7 @@ public enum Zsign {
 			p12Path,
 			p12Password,
 			entitlementsPath,
+			profiles.mapValues { [$0.provision, $0.entitlements] },
 			customIdentifier,
 			customName,
 			customVersion,

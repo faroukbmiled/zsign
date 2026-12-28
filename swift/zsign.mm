@@ -173,6 +173,7 @@ int zsign(
 	NSString *key,
 	NSString *pass,
 	NSString *entitlement,
+	NSDictionary<NSString *, NSArray<NSString *> *> *profiles,
 	NSString *bundleid,
 	NSString *displayname,
 	NSString *bundleversion,
@@ -224,6 +225,12 @@ int zsign(
 	
 	atimer.Reset();
 	ZBundle bundle;
+	for (NSString *folder in profiles) {
+		NSArray<NSString *> *files = profiles[folder];
+		if (!bundle.m_mapFolderAssets[folder.UTF8String].Init(strCertFile, strPKeyFile, files[0].UTF8String, files[1].UTF8String, strPassword, bAdhoc, bSHA256Only, false)) {
+			return -1;
+		}
+	}
 	bool bRet = bundle.SignFolder(&zsa, strFolder, strBundleId, strBundleVersion, strDisplayName, arrDylibFiles, arrDisDylibFiles, bForce, bWeakInject, bEnableCache, excludeprovion);
 	ZLog::PrintV(">>> Signing:\t%s %s\n", strPath.c_str(), (bAdhoc ? " (Ad-hoc)" : ""));
 	atimer.PrintResult(bRet, ">>> Signed %s!", bRet ? "OK" : "Failed");

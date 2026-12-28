@@ -27,6 +27,7 @@ int zsign(
 	NSString *key,
 	NSString *pass,
 	NSString *entitlement,
+	NSDictionary<NSString *, NSArray<NSString *> *> *profiles,
 	NSString *bundleid,
 	NSString *displayname,
 	NSString *bundleversion,
